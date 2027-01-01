@@ -3,7 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
 
+const base = process.env.GITHUB_PAGES === 'true' ? '/do-something/' : '/'
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     tailwindcss(),
@@ -17,9 +20,11 @@ export default defineConfig({
         theme_color: '#f1f6ff',
         background_color: '#f1f6ff',
         display: 'standalone',
-        start_url: '/',
+        lang: 'vi',
+        start_url: base,
+        scope: base,
         icons: [
-          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: `${base}favicon.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],
       },
     }),
