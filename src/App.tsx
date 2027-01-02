@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  ArrowDownToLine, ArrowLeftRight, Check, CheckCheck, Circle, Clock3,
-  Flame, ListTodo, Monitor, Pencil, Plus, Sparkles, Trash2, Upload, X,
+  ArrowDownToLine, ArrowLeftRight, Check, CheckCheck, ChevronDown, Circle, Clock3,
+  Flame, ListTodo, Monitor, Moon, Pencil, Plus, Sparkles, Sun, Trash2, Upload, X,
 } from 'lucide-react'
 import { db, seedTasks } from './db'
 import TaskModal from './components/TaskModal'
@@ -12,7 +12,17 @@ import type { MoodLevel, Task, TaskInput, TimeOfDay } from './types'
 
 type Tab = 'suggest' | 'tasks'
 type Filter = 'all' | 'routine' | 'once' | 'done'
+type ThemePreference = 'auto' | 'light' | 'dark'
 const noTasks: Task[] = []
+
+function getSavedTheme(): ThemePreference {
+  try {
+    const saved = localStorage.getItem('dosomething-theme')
+    return saved === 'light' || saved === 'dark' ? saved : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
 
 const moods: { value: MoodLevel; label: string; emoji: string; help: string }[] = [
   { value: 'lazy', label: 'Lười một chút', emoji: '😴', help: 'Việc nhẹ thôi' },
@@ -31,6 +41,8 @@ function App() {
   const tasks = useLiveQuery(() => db.tasks.toArray())
   const [tab, setTab] = useState<Tab>('suggest')
   const [mood, setMood] = useState<MoodLevel>('normal')
+  const [themePreference, setThemePreference] = useState<ThemePreference>(getSavedTheme)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [systemTime, setSystemTime] = useState(() => new Date())
   const [excludedIds, setExcludedIds] = useState<number[]>([])
   const [suggestedId, setSuggestedId] = useState<number>()
@@ -40,14 +52,58 @@ function App() {
   const [toast, setToast] = useState('')
   const [error, setError] = useState('')
   const importRef = useRef<HTMLInputElement>(null)
+  const themePickerRef = useRef<HTMLDivElement>(null)
+  const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setSystemTime(new Date()), 30_000)
-    return () => window.clearInterval(timer)
+    const refreshOnFocus = () => setSystemTime(new Date())
+    window.addEventListener('focus', refreshOnFocus)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshOnFocus)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!themeMenuOpen) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !themePickerRef.current?.contains(event.target)) {
+        setThemeMenuOpen(false)
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setThemeMenuOpen(false)
+        themeTriggerRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [themeMenuOpen])
+
+  function chooseTheme(preference: ThemePreference) {
+    setThemePreference(preference)
+    setThemeMenuOpen(false)
+    try {
+      localStorage.setItem('dosomething-theme', preference)
+    } catch {
+      notify('Không thể lưu giao diện trên thiết bị này. Lựa chọn chỉ áp dụng đến khi tải lại trang.', true)
+    }
+  }
 
   const time = getCurrentTimeOfDay(systemTime)
   const hour = systemTime.getHours()
+  const theme = themePreference === 'auto'
+    ? hour >= 7 && hour < 21 ? 'light' : 'dark'
+    : themePreference
   const greeting = hour < 5
     ? 'Khuya rồi, nhớ nghỉ ngơi nhé'
     : `Chào buổi ${time === 'morning' ? 'sáng' : time === 'afternoon' ? 'chiều' : 'tối'}`
@@ -175,7 +231,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <header className="topbar">
         <div className="brand-group">
           <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setTab('suggest') }}>
@@ -188,6 +244,47 @@ function App() {
           <button className={`nav-item ${tab === 'suggest' ? 'active' : ''}`} onClick={() => setTab('suggest')}><Sparkles size={16} /> Gợi ý</button>
           <button className={`nav-item ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}><ListTodo size={16} /> Danh sách <span className="nav-count">{taskList.length}</span></button>
         </nav>
+        <div className="theme-picker" ref={themePickerRef}>
+          <button
+            ref={themeTriggerRef}
+            className="theme-trigger"
+            type="button"
+            aria-label={`Giao diện: ${themePreference === 'auto' ? 'Tự động' : themePreference === 'light' ? 'Sáng' : 'Tối'}`}
+            aria-haspopup="true"
+            aria-expanded={themeMenuOpen}
+            aria-controls="theme-options"
+            onClick={() => setThemeMenuOpen((open) => !open)}
+          >
+            {themePreference === 'auto' ? <Monitor size={16} /> : themePreference === 'light' ? <Sun size={16} /> : <Moon size={16} />}
+            <span>{themePreference === 'auto' ? 'Tự động' : themePreference === 'light' ? 'Sáng' : 'Tối'}</span>
+            <ChevronDown size={14} className="theme-chevron" aria-hidden="true" />
+          </button>
+          {themeMenuOpen && (
+            <fieldset className="theme-options" id="theme-options" aria-label="Chọn giao diện">
+              {([
+                ['auto', 'Tự động', <Monitor size={16} key="auto" />],
+                ['light', 'Sáng', <Sun size={16} key="light" />],
+                ['dark', 'Tối', <Moon size={16} key="dark" />],
+              ] as const).map(([value, label, icon]) => (
+                <label className={`theme-option ${themePreference === value ? 'selected' : ''}`} key={value}>
+                  <input
+                    type="radio"
+                    name="theme-preference"
+                    value={value}
+                    checked={themePreference === value}
+                    onChange={() => chooseTheme(value)}
+                  />
+                  <span className="theme-option-icon">{icon}</span>
+                  <span className="theme-option-copy">
+                    <strong>{label}</strong>
+                    {value === 'auto' && <small>Theo giờ hệ thống</small>}
+                  </span>
+                  {themePreference === value && <Check size={16} className="theme-option-check" />}
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </div>
         <div className="topbar-note"><span className="online-dot" /> Riêng tư · lưu trên thiết bị</div>
       </header>
 
